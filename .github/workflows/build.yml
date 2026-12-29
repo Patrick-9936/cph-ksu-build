@@ -98,6 +98,28 @@ jobs:
           ls -lh "$RUNNER_TEMP/xpad2/kernel/kernelsu.ko"
           cp "$RUNNER_TEMP/xpad2/kernel/kernelsu.ko" "$GITHUB_WORKSPACE/kernelsu.ko"
           cp /tmp/ksu_build.log "$GITHUB_WORKSPACE/ksu_build.log"
+      - name: Build PCLM50 patched KernelSU module
+        run: |
+          set +e
+          R="$RUNNER_TEMP/r"
+          mkdir -p "$R/aosp/kernel" "$R/aosp"
+          ln -sfn "$RUNNER_TEMP/aosp/kernel/msm-4.19" "$R/aosp/kernel/msm-4.19"
+          ln -sfn "$RUNNER_TEMP/out" "$R/aosp/out"
+          mkdir -p "$RUNNER_TEMP/KernelSU"
+          cd "$RUNNER_TEMP/KernelSU"
+          git init -q
+          git remote add origin https://github.com/tiann/KernelSU.git
+          git fetch -q --depth 1 origin fdd2012b811825045f757d6dc502707558f140f7
+          git checkout -q FETCH_HEAD
+          cd "$GITHUB_WORKSPACE"
+          sed "s|/root/|$R/|g" pclm50_build_kernelsu_419.sh > /tmp/pclm_ksu_build.sh
+          chmod +x /tmp/pclm_ksu_build.sh
+          KSU_SRC="$RUNNER_TEMP/KernelSU" KALLSYMS_DUMP="$GITHUB_WORKSPACE/cph_kallsyms_3col.txt" bash /tmp/pclm_ksu_build.sh > "$GITHUB_WORKSPACE/pclm_ksu_build.log" 2>&1
+          tail -80 "$GITHUB_WORKSPACE/pclm_ksu_build.log"
+          if [ -f "$R/ksu-work/kernel/kernelsu.ko" ]; then
+            cp "$R/ksu-work/kernel/kernelsu.ko" "$GITHUB_WORKSPACE/kernelsu_pclm.ko"
+            ls -lh "$GITHUB_WORKSPACE/kernelsu_pclm.ko"
+          fi
       - name: Upload artifacts
         if: always()
         uses: actions/upload-artifact@v4
@@ -105,4 +127,6 @@ jobs:
           name: cph2333-ksu-lkm
           path: |
             kernelsu.ko
+            kernelsu_pclm.ko
             ksu_build.log
+            pclm_ksu_build.log
