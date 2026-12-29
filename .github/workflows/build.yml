@@ -19,17 +19,25 @@ jobs:
           sudo apt-get install -y -qq clang lld binutils-aarch64-linux-gnu gcc-aarch64-linux-gnu
           clang --version
           ld.lld --version
-      - name: Fetch OPPO sm6225 4.19 kernel source
+      - name: Fetch OPPO sm6225 4.19 kernel + vendor/modules source
         run: |
+          set -e
+          A="$RUNNER_TEMP/aosp"
+          mkdir -p "$A/kernel/msm-4.19" "$A/vendor" "$RUNNER_TEMP/modtree"
           curl -fL --retry 3 -o /tmp/oppo.tar.gz "https://codeload.github.com/oppo-source/android_kernel_oppo_sm6225/tar.gz/refs/heads/oppo/sm6225_t_13.0.0"
-          ls -lh /tmp/oppo.tar.gz
-          mkdir -p "$RUNNER_TEMP/oppo"
-          tar -xzf /tmp/oppo.tar.gz -C "$RUNNER_TEMP/oppo" --strip-components=1
-          ls "$RUNNER_TEMP/oppo" | head
+          tar -xzf /tmp/oppo.tar.gz -C "$A/kernel/msm-4.19" --strip-components=1
+          curl -fL --retry 3 -o /tmp/oppo-mod.tar.gz "https://codeload.github.com/oppo-source/android_kernel_modules_and_devicetree_oppo_sm6225/tar.gz/refs/heads/oppo/sm6225_t_13.0.0"
+          tar -xzf /tmp/oppo-mod.tar.gz -C "$RUNNER_TEMP/modtree" --strip-components=1
+          cp -a "$RUNNER_TEMP/modtree/vendor/oplus" "$A/vendor/oplus"
+          cp -a "$RUNNER_TEMP/modtree/vendor/qcom" "$A/vendor/qcom"
+          cp -a "$RUNNER_TEMP/modtree/kernel/msm-4.19/." "$A/kernel/msm-4.19/"
+          ls "$A/kernel/msm-4.19" | head
+          echo "dangling symlinks: $(find "$A" -xtype l | wc -l)"
+          find "$A" -xtype l | head -10
       - name: Prepare kernel config and headers
         run: |
           set -e
-          K="$RUNNER_TEMP/oppo"
+          K="$RUNNER_TEMP/aosp/kernel/msm-4.19"
           O="$RUNNER_TEMP/out"
           mkdir -p "$O"
           cp "$GITHUB_WORKSPACE/cph_config.txt" "$O/.config"
@@ -45,17 +53,17 @@ jobs:
           export STRIP=llvm-strip
           export CLANG_TRIPLE=aarch64-linux-gnu-
           export CROSS_COMPILE=aarch64-linux-gnu-
-          make -C "$K" O="$O" olddefconfig
+          make -C "$K" O="$O" ARCH=arm64 CC=clang LD=ld.lld AR=llvm-ar NM=llvm-nm OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- olddefconfig
           grep -E "CONFIG_LOCALVERSION|CONFIG_MODVERSIONS|CONFIG_KPROBES" "$O/.config" | head
-          make -C "$K" O="$O" modules_prepare -j$(nproc)
-          make -C "$K" O="$O" security/selinux/ -j$(nproc) || true
+          make -C "$K" O="$O" ARCH=arm64 CC=clang LD=ld.lld AR=llvm-ar NM=llvm-nm OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- modules_prepare -j$(nproc)
+          make -C "$K" O="$O" ARCH=arm64 CC=clang LD=ld.lld AR=llvm-ar NM=llvm-nm OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- security/selinux/ -j$(nproc) || true
           ls -l "$O/include/generated/utsrelease.h" && cat "$O/include/generated/utsrelease.h"
           ls -l "$O/security/selinux/flask.h" "$O/security/selinux/av_permissions.h" 2>&1 || true
           ls -l "$O/Module.symvers" "$O/scripts/mod/modpost"
       - name: Build xpad2 KernelSU module
         run: |
           set -e
-          K="$RUNNER_TEMP/oppo"
+          K="$RUNNER_TEMP/aosp/kernel/msm-4.19"
           O="$RUNNER_TEMP/out"
           git clone --depth 1 https://github.com/yoyicue/xpad2-ksu-lateload.git "$RUNNER_TEMP/xpad2"
           export ARCH=arm64
@@ -68,7 +76,7 @@ jobs:
           export STRIP=llvm-strip
           export CLANG_TRIPLE=aarch64-linux-gnu-
           export CROSS_COMPILE=aarch64-linux-gnu-
-          make -C "$K" O="$O" M="$RUNNER_TEMP/xpad2/kernel" \
+          make -C "$K" O="$O" ARCH=arm64 CC=clang LD=ld.lld AR=llvm-ar NM=llvm-nm OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- M="$RUNNER_TEMP/xpad2/kernel" \
             CONFIG_KSU=m CONFIG_KSU_LEGACY_4_19=y KSU_VERSION=32767 \
             KCFLAGS="-Wno-strict-prototypes -Wno-int-conversion -Wno-gcc-compat -Wno-missing-prototypes -Wno-declaration-after-statement -Wno-unused-function" \
             modules -j$(nproc) 2>&1 | tee /tmp/ksu_build.log
