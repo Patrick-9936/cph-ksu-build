@@ -181,10 +181,36 @@ edit("hook/arm64/patch_memory.c", lambda s: s.replace("ret = (int)copy_to_kernel
 
 # supercall.c
 def fsuper(s):
-    s = s.replace('#include "supercall/internal.h"', '#include "supercall/internal.h"\n#include "hook/syscall_hook.h"')
+    s = s.replace('#include "supercall/internal.h"', '#include "supercall/internal.h"\n#include "hook/syscall_hook.h"\n#include "hook/patch_memory.h"\n#include <linux/kallsyms.h>')
     a = s.index("static int reboot_handler_pre")
     b = s.index("void __exit ksu_supercalls_exit(void)")
     new_block = """static syscall_fn_t ksu_orig_sys_reboot;
+
+/* OPPO ColorOS rootguard (oplus_hook_syscall.c) compares current uid/euid/fsuid
+ * before and after every non-set*uid syscall.  When KernelSU sucompat escalates
+ * an app (e.g. the manager running `ksud debug su`) inside execve(), the guard
+ * fires: oplus_root_check_succ() sends KEVENT_ROOT_EVENT "root_check" to
+ * exsystemservice (-> SecureGuard "malicious app" dialog) and sleeps 5s, then
+ * oplus_root_reboot() kills the thread group.  Neutralise both with a RET so
+ * su/sucompat works for non-root callers without dialog or kill. */
+static void __init ksu_neutralize_oplus_rootguard(void)
+{
+    static const u32 ret_insn = 0xd65f03c0;
+    const char *names[2] = { "oplus_root_check_succ", "oplus_root_reboot" };
+    int i;
+
+    for (i = 0; i < 2; i++) {
+        unsigned long fn = kallsyms_lookup_name(names[i]);
+        int ret;
+        if (!fn) {
+            pr_info("oplus guard: %s not present\\n", names[i]);
+            continue;
+        }
+        ret = ksu_patch_text((void *)fn, (void *)&ret_insn, sizeof(ret_insn),
+                             KSU_PATCH_TEXT_FLUSH_ICACHE | KSU_PATCH_TEXT_FLUSH_DCACHE);
+        pr_info("oplus guard: %s @ 0x%lx patched ret=%d\\n", names[i], fn, ret);
+    }
+}
 
 static long __nocfi ksu_sys_reboot_supercall(const struct pt_regs *regs)
 {
@@ -213,6 +239,7 @@ void __init ksu_supercalls_init(void)
 {
     ksu_supercall_dump_commands();
     ksu_syscall_table_hook(__NR_reboot, ksu_sys_reboot_supercall, &ksu_orig_sys_reboot);
+    ksu_neutralize_oplus_rootguard();
     pr_info("supercall: __NR_reboot syscall table hook installed\\n");
 }
 
