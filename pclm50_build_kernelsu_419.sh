@@ -1,4 +1,4 @@
-﻿#!/bin/bash
+#!/bin/bash
 set -e
 K=/root/aosp/kernel/msm-4.19
 O=/root/aosp/out
@@ -786,6 +786,14 @@ static long __nocfi ksu_direct_faccessat(const struct pt_regs *r) { return ksu_h
     s = s[:a] + full_exit + s[tail_end:]
     return s
 edit("hook/syscall_hook_manager.c", fmanager)
+
+# 4.19 UAPI has no clone3/clone_args; disable the 5.x preinit runner blob.
+def fpreinit(s):
+    s = s.replace("kernelsu-objs += preinit/preinit.o", "# preinit disabled on 4.19\n# kernelsu-objs += preinit/preinit.o")
+    s = s.replace("kernelsu-objs += preinit/blob.o", "# kernelsu-objs += preinit/blob.o")
+    s += "\nccflags-y += -DKSU_NO_PREINIT\n"
+    return s
+edit("Kbuild", fpreinit, must_change=False)
 PY
 
 cd "$K"
