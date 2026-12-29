@@ -93,7 +93,7 @@ jobs:
           export CROSS_COMPILE=aarch64-linux-gnu-
           make -C "$K" O="$O" ARCH=arm64 CC=clang LD=ld.lld AR=llvm-ar NM=llvm-nm OBJCOPY=llvm-objcopy OBJDUMP=llvm-objdump STRIP=llvm-strip CLANG_TRIPLE=aarch64-linux-gnu- CROSS_COMPILE=aarch64-linux-gnu- M="$RUNNER_TEMP/xpad2/kernel" \
             CONFIG_KSU=m CONFIG_KSU_LEGACY_4_19=y KSU_VERSION=32767 \
-            KCFLAGS="-Wno-strict-prototypes -Wno-int-conversion -Wno-gcc-compat -Wno-missing-prototypes -Wno-declaration-after-statement -Wno-unused-function" \
+            KCFLAGS="-include $GITHUB_WORKSPACE/ksu_compat_419.h -Wno-strict-prototypes -Wno-int-conversion -Wno-gcc-compat -Wno-missing-prototypes -Wno-declaration-after-statement -Wno-unused-function" \
             modules -j$(nproc) 2>&1 | tee /tmp/ksu_build.log
           ls -lh "$RUNNER_TEMP/xpad2/kernel/kernelsu.ko"
           cp "$RUNNER_TEMP/xpad2/kernel/kernelsu.ko" "$GITHUB_WORKSPACE/kernelsu.ko"
