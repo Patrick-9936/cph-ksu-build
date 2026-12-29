@@ -114,6 +114,8 @@ def edit(rel, fn, must_change=True):
 def fkbuild(s):
     s = s.replace("kernelsu-objs += infra/btf_parser.o", "# btf_parser removed for 4.19 non-BTF\n")
     s = s.replace("ccflags-y += -DKSU_VERSION=$(KSU_VERSION)", "ccflags-y += -DKSU_VERSION=35171")
+    # KSU_GIT_VERSION_VALID is false (no .git in copied tree) -> else-branch constant 16
+    s = s.replace("ccflags-y += -DKSU_VERSION=16", "ccflags-y += -DKSU_VERSION=35171")
     # ReSukiSU v4.2.0-rc3 manager (com.resukisu.resukisu, versionCode 35171):
     # v2 signer cert 0x377 / d3469712...1df64, package name checked by throne_tracker.
     s = s.replace("KSU_PACKAGE_NAME ?= me.weishu.kernelsu", "KSU_PACKAGE_NAME ?= com.resukisu.resukisu")
