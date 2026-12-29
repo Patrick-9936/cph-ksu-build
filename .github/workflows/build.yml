@@ -32,16 +32,20 @@ jobs:
           cp -a "$RUNNER_TEMP/modtree/vendor/qcom" "$A/vendor/qcom"
           cp -a "$RUNNER_TEMP/modtree/kernel/msm-4.19/." "$A/kernel/msm-4.19/"
           # 2022 source references locking_time_start even when CONFIG_LOCKING_NO_PREEMPT_WAKEUP is off;
-          # the 2026 device kernel was built without that symbol, so guard the references to keep header layout identical.
-          R="$A/kernel/msm-4.19/include/linux/percpu-rwsem.h"
-          python3 - "$R" <<'PY'
-import sys
-p=sys.argv[1]
-s=open(p).read()
-s=s.replace("\tcurrent->locking_time_start = jiffies;", "#ifdef CONFIG_LOCKING_NO_PREEMPT_WAKEUP\n\tcurrent->locking_time_start = jiffies;\n#endif")
-s=s.replace("\tcurrent->locking_time_start = 0;", "#ifdef CONFIG_LOCKING_NO_PREEMPT_WAKEUP\n\tcurrent->locking_time_start = 0;\n#endif")
-open(p,'w').write(s)
-PY
+          # guard those lines so headers stay identical to the 2026 device build.
+          python3 - "$A/kernel/msm-4.19/include/linux/percpu-rwsem.h" <<'PY'
+          import sys
+          p=sys.argv[1]
+          out=[]
+          for line in open(p):
+              if 'current->locking_time_start =' in line:
+                  out.append('#ifdef CONFIG_LOCKING_NO_PREEMPT_WAKEUP\n')
+                  out.append(line)
+                  out.append('#endif\n')
+              else:
+                  out.append(line)
+          open(p,'w').writelines(out)
+          PY
           ls "$A/kernel/msm-4.19" | head
           echo "dangling symlinks: $(find "$A" -xtype l | wc -l)"
           find "$A" -xtype l | head -10
